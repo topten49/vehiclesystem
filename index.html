@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบบันทึกข้อมูลรถ</title>
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: { extend: { fontFamily: { sans: ['Kanit', 'sans-serif'] } } }
+        }
+    </script>
+
+    <!-- Libraries -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.1/dist/browser-image-compression.js"></script>
+
+    <style>
+        body { -webkit-tap-highlight-color: transparent; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 h-screen overflow-hidden flex flex-col antialiased">
+
+    <!-- Loader -->
+    <div id="loader" class="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 flex flex-col items-center justify-center hidden">
+        <i data-lucide="loader-2" class="w-10 h-10 animate-spin text-blue-600 mb-2"></i>
+        <p class="text-blue-800 font-medium">กำลังประมวลผล...</p>
+    </div>
+
+    <!-- ===== LOGIN VIEW ===== -->
+    <div id="loginView" class="flex-1 flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-2xl shadow-xl w-full max-w-sm">
+            <div class="text-center mb-6">
+                <div class="bg-blue-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="car" class="w-8 h-8 text-blue-600"></i>
+                </div>
+                <h1 class="text-2xl font-semibold text-gray-900">เข้าสู่ระบบ</h1>
+                <p class="text-sm text-gray-500">ระบบบันทึกข้อมูลรถ</p>
+            </div>
+            <form id="loginForm" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">ชื่อผู้ใช้</label>
+                    <input type="text" id="username" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">รหัสผ่าน</label>
+                    <input type="password" id="password" class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" required>
+                </div>
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-lg transition">เข้าสู่ระบบ</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===== APP VIEW (Hidden initially) ===== -->
+    <div id="appView" class="hidden flex-1 flex h-full overflow-hidden">
+        
+        <!-- Sidebar (Desktop) -->
+        <aside class="hidden md:flex flex-col w-64 bg-white border-r h-full shadow-sm z-10">
+            <div class="p-6 border-b flex items-center gap-3">
+                <i data-lucide="car-front" class="w-6 h-6 text-blue-600"></i>
+                <h2 class="font-semibold text-lg">Vehicle System</h2>
+            </div>
+            <nav class="flex-1 p-4 space-y-2 overflow-y-auto">
+                <a href="#" onclick="switchTab('dashboard')" class="nav-item flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-blue-50 hover:text-blue-600 transition" data-tab="dashboard">
+                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i> ภาพรวม
+                </a>
+                <a href="#" onclick="switchTab('vehicles')" class="nav-item flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-blue-50 hover:text-blue-600 transition" data-tab="vehicles">
+                    <i data-lucide="list" class="w-5 h-5"></i> ข้อมูลรถทั้งหมด
+                </a>
+                
+                <!-- Admin Only Sidebar Menus -->
+                <div class="admin-only hidden pt-4 mt-4 border-t border-gray-100">
+                    <p class="px-4 text-xs font-semibold text-gray-400 mb-2 uppercase">ส่วนผู้ดูแลระบบ</p>
+                    <a href="#" class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-blue-50 hover:text-blue-600 transition">
+                        <i data-lucide="users" class="w-5 h-5"></i> จัดการผู้ใช้
+                    </a>
+                    <a href="#" class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-600 hover:bg-blue-50 hover:text-blue-600 transition">
+                        <i data-lucide="download" class="w-5 h-5"></i> ดาวน์โหลดรายงาน
+                    </a>
+                </div>
+            </nav>
+            <div class="p-4 border-t">
+                <div class="flex items-center gap-3 px-4 py-2 mb-2">
+                    <div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold" id="userInitial">U</div>
+                    <div class="text-sm">
+                        <p class="font-medium" id="displayUsername">User</p>
+                        <p class="text-xs text-gray-500" id="displayRole">Role</p>
+                    </div>
+                </div>
+                <button onclick="confirmLogout()" class="w-full flex items-center gap-3 px-4 py-2 text-red-600 hover:bg-red-50 rounded-lg transition">
+                    <i data-lucide="log-out" class="w-5 h-5"></i> ออกจากระบบ
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 flex flex-col h-full overflow-hidden bg-gray-50 pb-16 md:pb-0 relative">
+            
+            <!-- Mobile Header -->
+            <header class="md:hidden bg-white shadow-sm px-4 py-3 flex items-center justify-between z-10">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="car-front" class="w-5 h-5 text-blue-600"></i>
+                    <h2 class="font-semibold" id="mobilePageTitle">หน้าหลัก</h2>
+                </div>
+                <button onclick="confirmLogout()" class="text-gray-500 hover:text-red-600">
+                    <i data-lucide="log-out" class="w-5 h-5"></i>
+                </button>
+            </header>
+
+            <div class="flex-1 overflow-y-auto p-4 md:p-8 hide-scrollbar" id="mainContentScroll">
+                
+                <!-- Dashboard Tab -->
+                <div id="tab-dashboard" class="tab-content space-y-6">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                            <p class="text-sm text-gray-500">จำนวนรถทั้งหมด</p>
+                            <h3 class="text-2xl font-semibold text-blue-600 mt-1" id="statTotal">0</h3>
+                        </div>
+                        <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                            <p class="text-sm text-gray-500">ต่อภาษีเดือนนี้</p>
+                            <h3 class="text-2xl font-semibold text-yellow-600 mt-1" id="statTax">0</h3>
+                        </div>
+                    </div>
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 max-w-2xl">
+                        <h3 class="font-medium mb-4">สถิติรถแยกตามบริษัท</h3>
+                        <canvas id="companyChart" height="200"></canvas>
+                    </div>
+                </div>
+
+                <!-- Vehicles Tab -->
+                <div id="tab-vehicles" class="tab-content hidden space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-xl font-semibold">รายการรถ</h2>
+                        <button onclick="openVehicleModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm flex items-center gap-2 hover:bg-blue-700 shadow-sm">
+                            <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มข้อมูล
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="vehicleGrid">
+                        <!-- Vehicle Cards Injected Here -->
+                    </div>
+                </div>
+
+            </div>
+        </main>
+
+        <!-- Bottom Navigation (Mobile) -->
+        <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t flex justify-around items-center h-16 px-2 z-20 pb-safe">
+            <a href="#" onclick="switchTab('dashboard')" class="flex flex-col items-center justify-center w-full h-full text-gray-500 hover:text-blue-600" id="nav-mob-dashboard">
+                <i data-lucide="layout-dashboard" class="w-5 h-5 mb-1"></i>
+                <span class="text-[10px]">หน้าหลัก</span>
+            </a>
+            
+            <!-- Admin Panel Trigger (Center Button) -->
+            <button id="adminBtnTrigger" onclick="toggleAdminPanel()" class="admin-only hidden relative -top-5 bg-blue-600 text-white w-12 h-12 rounded-full shadow-lg items-center justify-center flex-shrink-0 border-4 border-gray-50">
+                <i data-lucide="grid-2x2" class="w-5 h-5"></i>
+            </button>
+
+            <a href="#" onclick="switchTab('vehicles')" class="flex flex-col items-center justify-center w-full h-full text-gray-500 hover:text-blue-600" id="nav-mob-vehicles">
+                <i data-lucide="list" class="w-5 h-5 mb-1"></i>
+                <span class="text-[10px]">ข้อมูลรถ</span>
+            </a>
+        </nav>
+
+        <!-- Admin Panel Bottom Sheet (Mobile) -->
+        <div id="adminPanelOverlay" class="fixed inset-0 bg-black/40 z-30 hidden transition-opacity" onclick="toggleAdminPanel()"></div>
+        <div id="adminPanel" class="fixed inset-x-0 bottom-0 bg-white rounded-t-2xl z-40 transform translate-y-full transition-transform duration-300 md:hidden">
+            <div class="p-4 border-b flex justify-between items-center">
+                <h3 class="font-semibold text-gray-800">จัดการระบบ (Admin)</h3>
+                <button onclick="toggleAdminPanel()" class="p-2 bg-gray-100 rounded-full text-gray-600">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div class="p-6 grid grid-cols-3 gap-4">
+                <button class="flex flex-col items-center justify-center p-3 bg-blue-50 text-blue-700 rounded-xl">
+                    <i data-lucide="users" class="w-6 h-6 mb-2"></i>
+                    <span class="text-xs text-center">จัดการผู้ใช้</span>
+                </button>
+                <button class="flex flex-col items-center justify-center p-3 bg-green-50 text-green-700 rounded-xl">
+                    <i data-lucide="file-spreadsheet" class="w-6 h-6 mb-2"></i>
+                    <span class="text-xs text-center">โหลดรายงาน</span>
+                </button>
+                <button class="flex flex-col items-center justify-center p-3 bg-purple-50 text-purple-700 rounded-xl">
+                    <i data-lucide="settings" class="w-6 h-6 mb-2"></i>
+                    <span class="text-xs text-center">ตั้งค่า</span>
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ===== MODALS ===== -->
+    
+    <!-- Vehicle Form Modal -->
+    <div id="vehicleModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-end md:items-center justify-center">
+        <div class="bg-white w-full md:max-w-lg md:rounded-2xl rounded-t-2xl max-h-[90vh] flex flex-col transform transition-transform translate-y-full md:translate-y-0 duration-300" id="vehicleModalContent">
+            <div class="p-4 border-b flex justify-between items-center bg-gray-50 md:rounded-t-2xl rounded-t-2xl">
+                <h3 class="font-semibold text-lg" id="modalTitle">เพิ่มข้อมูลรถ</h3>
+                <button onclick="closeVehicleModal()" class="p-2 bg-gray-200 rounded-full hover:bg-gray-300 transition"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="p-4 overflow-y-auto hide-scrollbar flex-1">
+                <form id="vehicleForm" class="space-y-4">
+                    <input type="hidden" id="v_id">
+                    <input type="hidden" id="v_photo_old">
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="col-span-2">
+                            <label class="block text-sm font-medium mb-1">บริษัท</label>
+                            <input type="text" id="v_company" class="w-full px-3 py-2 border rounded-lg text-sm" required>
+                        </div>
+                        <div class="col-span-2">
+                            <label class="block text-sm font-medium mb-1">ทะเบียนรถ</label>
+                            <input type="text" id="v_plate" class="w-full px-3 py-2 border rounded-lg text-sm" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-1">วันที่ต่อภาษี</label>
+                            <input type="date" id="v_tax" class="w-full px-3 py-2 border rounded-lg text-sm" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-1">วันที่ต่อประกัน</label>
+                            <input type="date" id="v_ins_date" class="w-full px-3 py-2 border rounded-lg text-sm" required>
+                        </div>
+                        <div class="col-span-2">
+                            <label class="block text-sm font-medium mb-1">บริษัทประกันภัย</label>
+                            <input type="text" id="v_ins_comp" class="w-full px-3 py-2 border rounded-lg text-sm">
+                        </div>
+                        <div class="col-span-2">
+                            <label class="block text-sm font-medium mb-1">ข้อมูลการซ่อมบำรุง</label>
+                            <textarea id="v_maintenance" rows="2" class="w-full px-3 py-2 border rounded-lg text-sm"></textarea>
+                        </div>
+                        <div class="col-span-2">
+                            <label class="block text-sm font-medium mb-1">รูปถ่ายรถ</label>
+                            <input type="file" id="v_photo" accept="image/*" class="w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="p-4 border-t bg-gray-50 md:rounded-b-2xl">
+                <button type="button" onclick="saveVehicle()" class="w-full bg-blue-600 text-white font-medium py-3 rounded-lg hover:bg-blue-700">บันทึกข้อมูล</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Logout Confirm Modal -->
+    <div id="logoutModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-2xl w-full max-w-sm text-center">
+            <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="log-out" class="w-6 h-6"></i>
+            </div>
+            <h3 class="text-lg font-semibold mb-2">ยืนยันการออกจากระบบ?</h3>
+            <p class="text-sm text-gray-500 mb-6">คุณต้องการออกจากระบบใช่หรือไม่?</p>
+            <div class="flex gap-3">
+                <button onclick="document.getElementById('logoutModal').classList.add('hidden')" class="flex-1 px-4 py-2 bg-gray-100 rounded-lg font-medium hover:bg-gray-200">ยกเลิก</button>
+                <button onclick="executeLogout()" class="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700">ออกจากระบบ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== JAVASCRIPT ===== -->
+    <script>
+        // ตั้งค่า Supabase (กรอก URL และ KEY ของคุณ)
+        const supabaseUrl = 'https://hacfwqvcoylnqebceyfa.supabase.co';
+        const supabaseKey = 'sb_publishable_NlB7H7ul_vhIfKPdG_Ra8Q_lkxOqZVd';
+        const sbClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+        // State
+        let currentUser = null;
+        let vehiclesData = [];
+        let chartInstance = null;
+
+        // Initialize Icons
+        lucide.createIcons();
+
+        // UI Utils
+        const showLoader = () => document.getElementById('loader').classList.remove('hidden');
+        const hideLoader = () => document.getElementById('loader').classList.add('hidden');
+
+        // ==== AUTH (Custom Login) ====
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            showLoader();
+            const u = document.getElementById('username').value;
+            const p = document.getElementById('password').value;
+
+            try {
+                // ค้นหาใน custom_users 
+                const { data, error } = await sbClient
+                    .from('custom_users')
+                    .select('*')
+                    .eq('username', u)
+                    .eq('password', p)
+                    .single();
+
+                if (error || !data) throw new Error('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+
+                currentUser = data;
+                setupUIForUser();
+                
+                document.getElementById('loginView').classList.add('hidden');
+                document.getElementById('appView').classList.remove('hidden');
+                document.getElementById('loginForm').reset();
+                
+                switchTab('dashboard');
+                fetchVehicles();
+
+            } catch (err) {
+                alert(err.message);
+            } finally {
+                hideLoader();
+            }
+        });
+
+        function setupUIForUser() {
+            document.getElementById('displayUsername').innerText = currentUser.username;
+            document.getElementById('userInitial').innerText = currentUser.username.charAt(0).toUpperCase();
+            document.getElementById('displayRole').innerText = currentUser.role === 'admin' ? 'ผู้ดูแลระบบ' : 'ผู้ใช้งาน';
+
+            const adminEls = document.querySelectorAll('.admin-only');
+            if (currentUser.role === 'admin') {
+                adminEls.forEach(el => {
+                    el.classList.remove('hidden');
+                    if(el.id === 'adminBtnTrigger') el.classList.add('flex');
+                });
+            } else {
+                adminEls.forEach(el => {
+                    el.classList.add('hidden');
+                    if(el.id === 'adminBtnTrigger') el.classList.remove('flex');
+                });
+            }
+        }
+
+        function confirmLogout() { document.getElementById('logoutModal').classList.remove('hidden'); }
+        
+        function executeLogout() {
+            currentUser = null;
+            document.getElementById('logoutModal').classList.add('hidden');
+            document.getElementById('appView').classList.add('hidden');
+            document.getElementById('loginView').classList.remove('hidden');
+            
+            // ปิด Admin Panel ถ้าเปิดอยู่
+            document.getElementById('adminPanel').classList.remove('translate-y-0');
+            document.getElementById('adminPanel').classList.add('translate-y-full');
+            document.getElementById('adminPanelOverlay').classList.add('hidden');
+        }
+
+        // ==== NAVIGATION & SPA ====
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            
+            // อัปเดต Title
+            document.getElementById('mobilePageTitle').innerText = tabId === 'dashboard' ? 'หน้าหลัก' : 'ข้อมูลรถ';
+
+            // จัดการสีเมนู Sidebar
+            document.querySelectorAll('.nav-item').forEach(el => {
+                if(el.dataset.tab === tabId) {
+                    el.classList.add('bg-blue-50', 'text-blue-600');
+                    el.classList.remove('text-gray-600');
+                } else {
+                    el.classList.remove('bg-blue-50', 'text-blue-600');
+                    el.classList.add('text-gray-600');
+                }
+            });
+
+            // จัดการสี Bottom Nav
+            const mobTabs = ['dashboard', 'vehicles'];
+            mobTabs.forEach(t => {
+                const el = document.getElementById(`nav-mob-${t}`);
+                if(t === tabId) {
+                    el.classList.add('text-blue-600');
+                    el.classList.remove('text-gray-500');
+                } else {
+                    el.classList.remove('text-blue-600');
+                    el.classList.add('text-gray-500');
+                }
+            });
+        }
+
+        function toggleAdminPanel() {
+            const panel = document.getElementById('adminPanel');
+            const overlay = document.getElementById('adminPanelOverlay');
+            if (panel.classList.contains('translate-y-full')) {
+                panel.classList.remove('translate-y-full');
+                panel.classList.add('translate-y-0');
+                overlay.classList.remove('hidden');
+            } else {
+                panel.classList.add('translate-y-full');
+                panel.classList.remove('translate-y-0');
+                overlay.classList.add('hidden');
+            }
+        }
+
+        // ==== CRUD DATA ====
+        async function fetchVehicles() {
+            showLoader();
+            try {
+                let query = sbClient.from('vehicles').select('*').order('created_at', { ascending: false });
+                
+                // ถ้าระดับ User ให้ดูแค่รถที่ตัวเองบันทึก (Admin ดูได้หมด)
+                if (currentUser.role !== 'admin') {
+                    query = query.eq('user_id', currentUser.id);
+                }
+
+                const { data, error } = await query;
+                if (error) throw error;
+                vehiclesData = data;
+                renderVehicles();
+                updateDashboard();
+            } catch (err) {
+                console.error(err);
+                alert('โหลดข้อมูลล้มเหลว');
+            } finally {
+                hideLoader();
+            }
+        }
+
+        function renderVehicles() {
+            const grid = document.getElementById('vehicleGrid');
+            grid.innerHTML = '';
+            
+            if(vehiclesData.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-center py-10 text-gray-500">ไม่มีข้อมูลรถ</div>`;
+                return;
+            }
+
+            vehiclesData.forEach(v => {
+                const isOwnerOrAdmin = currentUser.role === 'admin' || currentUser.id === v.user_id;
+                
+                // Fallback Text ถ้ารูปไม่มี
+                let photoHtml = v.photo_url 
+                    ? `<img src="${v.photo_url}" class="w-full h-40 object-cover" onerror="this.outerHTML='<div class=\'w-full h-40 bg-gray-100 flex items-center justify-center text-sm text-gray-400 italic\'><i data-lucide=\'image-off\' class=\'w-5 h-5 mr-1\'></i>โหลดรูปไม่ได้</div>'">`
+                    : `<div class="w-full h-40 bg-gray-100 flex items-center justify-center text-gray-400"><i data-lucide="image" class="w-8 h-8"></i></div>`;
+
+                let actionHtml = isOwnerOrAdmin ? `
+                    <div class="flex gap-2 p-3 border-t bg-gray-50">
+                        <button onclick='editVehicle(${JSON.stringify(v).replace(/'/g, "&#39;")})' class="flex-1 py-1 text-sm bg-blue-100 text-blue-700 rounded hover:bg-blue-200">แก้ไข</button>
+                        <button onclick="deleteVehicle('${v.id}')" class="flex-1 py-1 text-sm bg-red-100 text-red-700 rounded hover:bg-red-200">ลบ</button>
+                    </div>` : '';
+
+                grid.innerHTML += `
+                    <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+                        ${photoHtml}
+                        <div class="p-4 space-y-1">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <h4 class="font-semibold text-lg leading-tight">${v.license_plate}</h4>
+                                    <p class="text-xs text-blue-600 font-medium">${v.company_name}</p>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 mt-3 text-xs text-gray-600">
+                                <div class="bg-gray-50 p-2 rounded">
+                                    <span class="block text-gray-400">ต่อภาษี</span>
+                                    <span class="font-medium text-gray-800">${v.tax_date || '-'}</span>
+                                </div>
+                                <div class="bg-gray-50 p-2 rounded">
+                                    <span class="block text-gray-400">ประกันภัย</span>
+                                    <span class="font-medium text-gray-800">${v.insurance_date || '-'}</span>
+                                </div>
+                            </div>
+                            <p class="text-xs text-gray-500 mt-2 line-clamp-2"><i data-lucide="wrench" class="inline w-3 h-3 mr-1"></i> ${v.maintenance_info || '-'}</p>
+                        </div>
+                        ${actionHtml}
+                    </div>
+                `;
+            });
+            lucide.createIcons();
+        }
+
+        // ==== DASHBOARD & CHARTS ====
+        function updateDashboard() {
+            document.getElementById('statTotal').innerText = vehiclesData.length;
+            
+            // หาจำนวนคันที่ต่อภาษีเดือนนี้
+            const currentMonth = new Date().getMonth();
+            const currentYear = new Date().getFullYear();
+            const taxThisMonth = vehiclesData.filter(v => {
+                if(!v.tax_date) return false;
+                const d = new Date(v.tax_date);
+                return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+            }).length;
+            document.getElementById('statTax').innerText = taxThisMonth;
+
+            // Chart.js - สรุปตามบริษัท
+            const companyCount = {};
+            vehiclesData.forEach(v => {
+                const c = v.company_name || 'ไม่ระบุ';
+                companyCount[c] = (companyCount[c] || 0) + 1;
+            });
+
+            if(chartInstance) chartInstance.destroy();
+            const ctx = document.getElementById('companyChart').getContext('2d');
+            chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(companyCount),
+                    datasets: [{
+                        data: Object.values(companyCount),
+                        backgroundColor: ['#2563eb', '#3b82f6', '#60a5fa', '#93c5fd', '#bfdbfe']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { font: { family: 'Kanit' } } } } }
+            });
+        }
+
+        // ==== MODAL & FORM LOGIC ====
+        function openVehicleModal() {
+            document.getElementById('vehicleForm').reset();
+            document.getElementById('v_id').value = '';
+            document.getElementById('v_photo_old').value = '';
+            document.getElementById('modalTitle').innerText = 'เพิ่มข้อมูลรถ';
+            
+            const modal = document.getElementById('vehicleModal');
+            const content = document.getElementById('vehicleModalContent');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                content.classList.remove('translate-y-full');
+            }, 10);
+        }
+
+        function closeVehicleModal() {
+            const content = document.getElementById('vehicleModalContent');
+            content.classList.add('translate-y-full');
+            setTimeout(() => {
+                document.getElementById('vehicleModal').classList.add('hidden');
+            }, 300);
+        }
+
+        function editVehicle(v) {
+            document.getElementById('v_id').value = v.id;
+            document.getElementById('v_company').value = v.company_name || '';
+            document.getElementById('v_plate').value = v.license_plate || '';
+            document.getElementById('v_tax').value = v.tax_date || '';
+            document.getElementById('v_ins_date').value = v.insurance_date || '';
+            document.getElementById('v_ins_comp').value = v.insurance_company || '';
+            document.getElementById('v_maintenance').value = v.maintenance_info || '';
+            document.getElementById('v_photo_old').value = v.photo_url || '';
+            
+            document.getElementById('modalTitle').innerText = 'แก้ไขข้อมูลรถ';
+            
+            const modal = document.getElementById('vehicleModal');
+            const content = document.getElementById('vehicleModalContent');
+            modal.classList.remove('hidden');
+            setTimeout(() => content.classList.remove('translate-y-full'), 10);
+        }
+
+        async function saveVehicle() {
+            const form = document.getElementById('vehicleForm');
+            if(!form.checkValidity()) { form.reportValidity(); return; }
+
+            showLoader();
+            try {
+                const id = document.getElementById('v_id').value;
+                const fileInput = document.getElementById('v_photo');
+                let photo_url = document.getElementById('v_photo_old').value;
+
+                // อัปโหลดและบีบอัดภาพ (หากมีการเลือกใหม่)
+                if (fileInput.files.length > 0) {
+                    const file = fileInput.files[0];
+                    const options = { maxSizeMB: 0.5, maxWidthOrHeight: 1024, useWebWorker: true };
+                    const compressedFile = await imageCompression(file, options);
+                    
+                    const fileName = `${Date.now()}_${compressedFile.name}`;
+                    const { data: uploadData, error: uploadError } = await sbClient.storage
+                        .from('vehicle_photos')
+                        .upload(fileName, compressedFile);
+                    
+                    if (uploadError) throw uploadError;
+                    
+                    // ดึง Public URL
+                    const { data: { publicUrl } } = sbClient.storage.from('vehicle_photos').getPublicUrl(fileName);
+                    photo_url = publicUrl;
+                }
+
+                const payload = {
+                    company_name: document.getElementById('v_company').value,
+                    license_plate: document.getElementById('v_plate').value,
+                    tax_date: document.getElementById('v_tax').value || null,
+                    insurance_date: document.getElementById('v_ins_date').value || null,
+                    insurance_company: document.getElementById('v_ins_comp').value,
+                    maintenance_info: document.getElementById('v_maintenance').value,
+                    photo_url: photo_url,
+                    user_id: currentUser.id // ผูกข้อมูลกับ User ที่สร้าง
+                };
+
+                if (id) {
+                    const { error } = await sbClient.from('vehicles').update(payload).eq('id', id);
+                    if(error) throw error;
+                } else {
+                    const { error } = await sbClient.from('vehicles').insert([payload]);
+                    if(error) throw error;
+                }
+
+                closeVehicleModal();
+                fetchVehicles();
+
+            } catch (err) {
+                console.error(err);
+                alert('เกิดข้อผิดพลาดในการบันทึก: ' + err.message);
+            } finally {
+                hideLoader();
+            }
+        }
+
+        async function deleteVehicle(id) {
+            if(!confirm('ยืนยันการลบข้อมูลรถคันนี้?')) return;
+            showLoader();
+            try {
+                const { error } = await sbClient.from('vehicles').delete().eq('id', id);
+                if(error) throw error;
+                fetchVehicles();
+            } catch (err) {
+                alert('ลบข้อมูลล้มเหลว: ' + err.message);
+            } finally {
+                hideLoader();
+            }
+        }
+    </script>
+</body>
+</html>
